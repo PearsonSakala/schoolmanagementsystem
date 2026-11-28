@@ -8,11 +8,17 @@
 // ========================================
 const state = {
     students: [],
+    teachers: [],
     currentTab: 'students',
     searchQuery: '',
     gradeFilter: '',
+    teacherSearchQuery: '',
+    subjectFilter: '',
+    departmentFilter: '',
     editingStudentId: null,
     deletingStudentId: null,
+    editingTeacherId: null,
+    deletingTeacherId: null,
     nextId: 1
 };
 
@@ -30,17 +36,29 @@ const elements = {
     gradeFilter: document.getElementById('grade-filter'),
     studentsTbody: document.getElementById('students-tbody'),
 
+    // Teacher tab
+    addTeacherBtn: document.getElementById('add-teacher-btn'),
+    teacherSearch: document.getElementById('teacher-search'),
+    subjectFilter: document.getElementById('subject-filter'),
+    departmentFilter: document.getElementById('department-filter'),
+    teachersTbody: document.getElementById('teachers-tbody'),
+
     // Modals
     studentModal: document.getElementById('student-modal'),
+    teacherModal: document.getElementById('teacher-modal'),
     confirmModal: document.getElementById('confirm-modal'),
     modalTitle: document.getElementById('modal-title'),
+    teacherModalTitle: document.getElementById('teacher-modal-title'),
     studentForm: document.getElementById('student-form'),
+    teacherForm: document.getElementById('teacher-form'),
     closeModalBtn: document.getElementById('close-modal'),
+    closeTeacherModalBtn: document.getElementById('close-teacher-modal'),
     cancelBtn: document.getElementById('cancel-btn'),
+    teacherCancelBtn: document.getElementById('teacher-cancel-btn'),
     confirmCancelBtn: document.getElementById('confirm-cancel'),
     confirmDeleteBtn: document.getElementById('confirm-delete'),
 
-    // Form fields
+    // Student form fields
     studentId: document.getElementById('student-id'),
     studentName: document.getElementById('student-name'),
     studentGrade: document.getElementById('student-grade'),
@@ -48,6 +66,17 @@ const elements = {
     studentEmail: document.getElementById('student-email'),
     studentPhone: document.getElementById('student-phone'),
     studentAddress: document.getElementById('student-address'),
+
+    // Teacher form fields
+    teacherId: document.getElementById('teacher-id'),
+    teacherName: document.getElementById('teacher-name'),
+    teacherSubject: document.getElementById('teacher-subject'),
+    teacherDepartment: document.getElementById('teacher-department'),
+    teacherQualification: document.getElementById('teacher-qualification'),
+    teacherExperience: document.getElementById('teacher-experience'),
+    teacherEmail: document.getElementById('teacher-email'),
+    teacherPhone: document.getElementById('teacher-phone'),
+    teacherHireDate: document.getElementById('teacher-hire-date'),
 };
 
 // ========================================
@@ -152,6 +181,52 @@ function validateStudentForm(formData) {
 function isValidEmail(email) {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     return emailRegex.test(email);
+}
+
+/**
+ * Reset the teacher form to default state
+ */
+function resetTeacherForm() {
+    elements.teacherForm.reset();
+    elements.teacherId.value = '';
+    elements.teacherModalTitle.textContent = 'Add Teacher';
+    state.editingTeacherId = null;
+}
+
+/**
+ * Validate teacher form data
+ * @param {FormData} formData - Form data to validate
+ * @returns {Object} Validation result { isValid: boolean, errors: string[] }
+ */
+function validateTeacherForm(formData) {
+    const errors = [];
+    const name = formData.get('name')?.trim();
+    const subject = formData.get('subject');
+    const email = formData.get('email')?.trim();
+    const experience = formData.get('experience');
+
+    if (!name) {
+        errors.push('Name is required');
+    } else if (name.length < 2) {
+        errors.push('Name must be at least 2 characters');
+    }
+
+    if (!subject) {
+        errors.push('Subject is required');
+    }
+
+    if (email && !isValidEmail(email)) {
+        errors.push('Please enter a valid email address');
+    }
+
+    if (experience && (isNaN(experience) || experience < 0 || experience > 50)) {
+        errors.push('Experience must be a number between 0 and 50');
+    }
+
+    return {
+        isValid: errors.length === 0,
+        errors
+    };
 }
 
 /**
@@ -299,6 +374,126 @@ function getStudent(id) {
 }
 
 // ========================================
+// TEACHER DATA OPERATIONS (CRUD)
+// ========================================
+
+/**
+ * Load teachers from localStorage
+ */
+function loadTeachers() {
+    const stored = localStorage.getItem('school_teachers');
+    if (stored) {
+        try {
+            state.teachers = JSON.parse(stored);
+            // Update nextId to avoid conflicts
+            const maxId = Math.max(...state.teachers.map(t => t.id), 0);
+            state.nextId = Math.max(state.nextId, maxId + 1);
+        } catch (e) {
+            console.error('Failed to parse teachers from localStorage:', e);
+            state.teachers = [];
+        }
+    } else {
+        // Sample data for demonstration
+        state.teachers = [
+            { id: 1, name: 'Dr. Robert Anderson', subject: 'Mathematics', department: 'STEM', qualification: 'Ph.D', experience: 15, email: 'anderson@school.edu', phone: '555-0201', hireDate: '2010-08-15' },
+            { id: 2, name: 'Prof. Maria Garcia', subject: 'Science', department: 'STEM', qualification: 'M.Sc', experience: 12, email: 'garcia@school.edu', phone: '555-0202', hireDate: '2013-01-20' },
+            { id: 3, name: 'Mr. James Wilson', subject: 'English', department: 'Humanities', qualification: 'M.A', experience: 10, email: 'wilson@school.edu', phone: '555-0203', hireDate: '2015-09-01' },
+            { id: 4, name: 'Ms. Sarah Thompson', subject: 'History', department: 'Humanities', qualification: 'M.A', experience: 8, email: 'thompson@school.edu', phone: '555-0204', hireDate: '2017-08-22' },
+            { id: 5, name: 'Mr. Michael Chen', subject: 'Computer Science', department: 'STEM', qualification: 'M.Ed', experience: 6, email: 'chen@school.edu', phone: '555-0205', hireDate: '2019-01-10' },
+        ];
+        state.nextId = Math.max(state.nextId, 6);
+        saveTeachers();
+    }
+}
+
+/**
+ * Save teachers to localStorage
+ */
+function saveTeachers() {
+    try {
+        localStorage.setItem('school_teachers', JSON.stringify(state.teachers));
+    } catch (e) {
+        console.error('Failed to save teachers to localStorage:', e);
+    }
+}
+
+/**
+ * Get filtered teachers based on search and filters
+ * @returns {Array} Filtered teacher array
+ */
+function getFilteredTeachers() {
+    return state.teachers.filter(teacher => {
+        const matchesSearch = teacher.name.toLowerCase().includes(state.teacherSearchQuery.toLowerCase()) ||
+                              teacher.email.toLowerCase().includes(state.teacherSearchQuery.toLowerCase()) ||
+                              teacher.phone.includes(state.teacherSearchQuery) ||
+                              teacher.subject.toLowerCase().includes(state.teacherSearchQuery.toLowerCase());
+        const matchesSubject = !state.subjectFilter || teacher.subject === state.subjectFilter;
+        const matchesDepartment = !state.departmentFilter || teacher.department === state.departmentFilter;
+        return matchesSearch && matchesSubject && matchesDepartment;
+    });
+}
+
+/**
+ * Create a new teacher
+ * @param {Object} teacherData - Teacher data object
+ * @returns {Object} Created teacher with ID
+ */
+function createTeacher(teacherData) {
+    const teacher = {
+        id: generateId(),
+        ...teacherData,
+        experience: parseInt(teacherData.experience) || 0,
+        createdAt: new Date().toISOString()
+    };
+    state.teachers.push(teacher);
+    saveTeachers();
+    return teacher;
+}
+
+/**
+ * Update an existing teacher
+ * @param {number} id - Teacher ID
+ * @param {Object} teacherData - Updated teacher data
+ * @returns {Object|null} Updated teacher or null if not found
+ */
+function updateTeacher(id, teacherData) {
+    const index = state.teachers.findIndex(t => t.id === id);
+    if (index === -1) return null;
+
+    state.teachers[index] = {
+        ...state.teachers[index],
+        ...teacherData,
+        experience: parseInt(teacherData.experience) || 0,
+        updatedAt: new Date().toISOString()
+    };
+    saveTeachers();
+    return state.teachers[index];
+}
+
+/**
+ * Delete a teacher by ID
+ * @param {number} id - Teacher ID to delete
+ * @returns {boolean} Whether deletion was successful
+ */
+function deleteTeacher(id) {
+    const index = state.teachers.findIndex(t => t.id === id);
+    if (index === -1) return false;
+
+    state.teachers.splice(index, 1);
+    saveTeachers();
+    return true;
+}
+
+/**
+ * Get a teacher by ID
+ * @param {number} id - Teacher ID
+ * @returns {Object|null} Teacher object or null
+ */
+function getTeacher(id) {
+    return state.teachers.find(t => t.id === id) || null;
+}
+
+// ========================================
 // RENDER FUNCTIONS
 // ========================================
 
@@ -353,6 +548,66 @@ function populateForm(student) {
     elements.studentAddress.value = student.address || '';
     elements.modalTitle.textContent = 'Edit Student';
     state.editingStudentId = student.id;
+}
+
+// ========================================
+// TEACHER RENDER FUNCTIONS
+// ========================================
+
+/**
+ * Render the teacher table with current filtered data
+ */
+function renderTeacherTable() {
+    const teachers = getFilteredTeachers();
+    const tbody = elements.teachersTbody;
+
+    if (teachers.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="8" class="empty-state">
+                    <div class="empty-state-icon">👨‍🏫</div>
+                    <p>${state.teachers.length === 0 ? 'No teachers yet. Click "Add Teacher" to get started.' : 'No teachers match your search criteria.'}</p>
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    tbody.innerHTML = teachers.map(teacher => `
+        <tr data-id="${teacher.id}">
+            <td>${teacher.id}</td>
+            <td>${escapeHtml(teacher.name)}</td>
+            <td>${escapeHtml(teacher.subject)}</td>
+            <td>${escapeHtml(teacher.department)}</td>
+            <td>${escapeHtml(teacher.email) || '<span style="color: var(--color-text-light);">—</span>'}</td>
+            <td>${escapeHtml(teacher.phone) || '<span style="color: var(--color-text-light);">—</span>'}</td>
+            <td>${teacher.hireDate ? new Date(teacher.hireDate).toLocaleDateString() : '<span style="color: var(--color-text-light);">—</span>'}</td>
+            <td>
+                <div style="display: flex; gap: var(--space-1);">
+                    <button class="action-btn edit" data-action="edit-teacher" data-id="${teacher.id}" title="Edit">✏️</button>
+                    <button class="action-btn delete" data-action="delete-teacher" data-id="${teacher.id}" title="Delete">🗑️</button>
+                </div>
+            </td>
+        </tr>
+    `).join('');
+}
+
+/**
+ * Populate form with teacher data for editing
+ * @param {Object} teacher - Teacher object
+ */
+function populateTeacherForm(teacher) {
+    elements.teacherId.value = teacher.id;
+    elements.teacherName.value = teacher.name;
+    elements.teacherSubject.value = teacher.subject;
+    elements.teacherDepartment.value = teacher.department || '';
+    elements.teacherQualification.value = teacher.qualification || '';
+    elements.teacherExperience.value = teacher.experience || '';
+    elements.teacherEmail.value = teacher.email || '';
+    elements.teacherPhone.value = teacher.phone || '';
+    elements.teacherHireDate.value = teacher.hireDate || '';
+    elements.teacherModalTitle.textContent = 'Edit Teacher';
+    state.editingTeacherId = teacher.id;
 }
 
 // ========================================
@@ -463,6 +718,119 @@ function handleGradeFilter(e) {
     renderStudentTable();
 }
 
+// ========================================
+// TEACHER EVENT HANDLERS
+// ========================================
+
+/**
+ * Handle add teacher button click
+ */
+function handleAddTeacher() {
+    resetTeacherForm();
+    showModal(elements.teacherModal);
+}
+
+/**
+ * Handle edit teacher button click
+ * @param {number} id - Teacher ID to edit
+ */
+function handleEditTeacher(id) {
+    const teacher = getTeacher(id);
+    if (teacher) {
+        populateTeacherForm(teacher);
+        showModal(elements.teacherModal);
+    }
+}
+
+/**
+ * Handle delete teacher button click
+ * @param {number} id - Teacher ID to delete
+ */
+function handleDeleteTeacher(id) {
+    const teacher = getTeacher(id);
+    if (teacher) {
+        state.deletingTeacherId = id;
+        document.getElementById('confirm-message').textContent =
+            `Are you sure you want to delete "${teacher.name}"? This action cannot be undone.`;
+        showModal(elements.confirmModal);
+    }
+}
+
+/**
+ * Handle teacher form submission (create or update)
+ * @param {Event} e - Submit event
+ */
+function handleTeacherFormSubmit(e) {
+    e.preventDefault();
+
+    const formData = new FormData(elements.teacherForm);
+    const validation = validateTeacherForm(formData);
+
+    if (!validation.isValid) {
+        showFormErrors(validation.errors);
+        return;
+    }
+
+    const teacherData = {
+        name: formData.get('name').trim(),
+        subject: formData.get('subject'),
+        department: formData.get('department'),
+        qualification: formData.get('qualification')?.trim(),
+        experience: formData.get('experience'),
+        email: formData.get('email')?.trim(),
+        phone: formData.get('phone')?.trim(),
+        hireDate: formData.get('hireDate')
+    };
+
+    if (state.editingTeacherId) {
+        updateTeacher(state.editingTeacherId, teacherData);
+    } else {
+        createTeacher(teacherData);
+    }
+
+    hideModal(elements.teacherModal);
+    renderTeacherTable();
+}
+
+/**
+ * Handle teacher search input
+ * @param {Event} e - Input event
+ */
+function handleTeacherSearch(e) {
+    state.teacherSearchQuery = e.target.value;
+    renderTeacherTable();
+}
+
+/**
+ * Handle subject filter change
+ * @param {Event} e - Change event
+ */
+function handleSubjectFilter(e) {
+    state.subjectFilter = e.target.value;
+    renderTeacherTable();
+}
+
+/**
+ * Handle department filter change
+ * @param {Event} e - Change event
+ */
+function handleDepartmentFilter(e) {
+    state.departmentFilter = e.target.value;
+    renderTeacherTable();
+}
+
+/**
+ * Handle confirmation modal delete for teacher
+ */
+function handleConfirmTeacherDelete() {
+    if (state.deletingTeacherId) {
+        deleteTeacher(state.deletingTeacherId);
+        state.deletingTeacherId = null;
+        renderTeacherTable();
+    }
+    hideModal(elements.confirmModal);
+}
+
 /**
  * Handle confirmation modal delete
  */
@@ -471,6 +839,10 @@ function handleConfirmDelete() {
         deleteStudent(state.deletingStudentId);
         state.deletingStudentId = null;
         renderStudentTable();
+    } else if (state.deletingTeacherId) {
+        deleteTeacher(state.deletingTeacherId);
+        state.deletingTeacherId = null;
+        renderTeacherTable();
     }
     hideModal(elements.confirmModal);
 }
@@ -484,6 +856,9 @@ function handleKeydown(e) {
     if (e.key === 'Escape') {
         if (!elements.studentModal.classList.contains('hidden')) {
             hideModal(elements.studentModal);
+        }
+        if (!elements.teacherModal.classList.contains('hidden')) {
+            hideModal(elements.teacherModal);
         }
         if (!elements.confirmModal.classList.contains('hidden')) {
             hideModal(elements.confirmModal);
@@ -516,6 +891,10 @@ function handleTableAction(e) {
         handleEditStudent(id);
     } else if (action === 'delete') {
         handleDeleteStudent(id);
+    } else if (action === 'edit-teacher') {
+        handleEditTeacher(id);
+    } else if (action === 'delete-teacher') {
+        handleDeleteTeacher(id);
     }
 }
 
@@ -529,9 +908,11 @@ function handleTableAction(e) {
 function init() {
     // Load data
     loadStudents();
+    loadTeachers();
 
-    // Render initial table
+    // Render initial tables
     renderStudentTable();
+    renderTeacherTable();
 
     // ========================================
     // EVENT LISTENERS
@@ -545,21 +926,35 @@ function init() {
     // Add student button
     elements.addStudentBtn.addEventListener('click', handleAddStudent);
 
-    // Search and filter
+    // Add teacher button
+    elements.addTeacherBtn.addEventListener('click', handleAddTeacher);
+
+    // Student search and filter
     elements.studentSearch.addEventListener('input', handleSearch);
     elements.gradeFilter.addEventListener('change', handleGradeFilter);
 
-    // Form submission
+    // Teacher search and filter
+    elements.teacherSearch.addEventListener('input', handleTeacherSearch);
+    elements.subjectFilter.addEventListener('change', handleSubjectFilter);
+    elements.departmentFilter.addEventListener('change', handleDepartmentFilter);
+
+    // Student form submission
     elements.studentForm.addEventListener('submit', handleFormSubmit);
+
+    // Teacher form submission
+    elements.teacherForm.addEventListener('submit', handleTeacherFormSubmit);
 
     // Modal close buttons
     elements.closeModalBtn.addEventListener('click', () => hideModal(elements.studentModal));
     elements.cancelBtn.addEventListener('click', () => hideModal(elements.studentModal));
+    elements.closeTeacherModalBtn.addEventListener('click', () => hideModal(elements.teacherModal));
+    elements.teacherCancelBtn.addEventListener('click', () => hideModal(elements.teacherModal));
     elements.confirmCancelBtn.addEventListener('click', () => hideModal(elements.confirmModal));
     elements.confirmDeleteBtn.addEventListener('click', handleConfirmDelete);
 
     // Table action buttons (event delegation)
     elements.studentsTbody.addEventListener('click', handleTableAction);
+    elements.teachersTbody.addEventListener('click', handleTableAction);
 
     // Modal overlay clicks
     document.querySelectorAll('.modal-overlay').forEach(overlay => {
